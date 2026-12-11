@@ -6,7 +6,7 @@ AI-assisted local business discovery, public-information research, opportunity t
 - React + TypeScript + Vite dashboard with Firebase email/password and Google sign-in.
 - Searchable business pipeline and a Google Places discovery panel (requires a provider key).
 - Business detail drawer and editable lead status.
-- Firebase-token-protected Cloudflare Worker API with health/config, Google Places discovery and lead endpoints.
+- Firebase-token-protected Cloudflare Worker API with Google Places discovery, AI research and lead endpoints.
 - Optional Cloudflare D1 schema for persistent leads.
 - GitHub Actions build workflow.
 
@@ -41,13 +41,14 @@ Set provider credentials as Worker secrets, never as `VITE_*` frontend variables
 ```bash
 npx wrangler secret put AI_GATEWAY_URL
 npx wrangler secret put AI_GATEWAY_API_KEY
+# Optional, if your gateway expects a specific model name:
+npx wrangler secret put AI_GATEWAY_MODEL
 npx wrangler secret put GOOGLE_MAPS_API_KEY\nnpx wrangler secret put FIREBASE_WEB_API_KEY
 ``
 
 ## Planned integrations
 1. Expanded discovery filters and persistent lead saving (Google Places Text Search is integrated; requires Places API access and a key).
-2. Website presence checks and source-backed research.
-3. AI opportunity analysis through the Sandeep AI Gateway.
+2. AI-assisted business research through the OpenAI-compatible Sandeep AI Gateway endpoint. The result separates listing facts from hypotheses and questions for the owner.
 4. Lead qualification, evidence tracking and proposal drafting.
 5. Human approval queue before any external message or call.
 
@@ -63,4 +64,4 @@ npx wrangler secret put GOOGLE_MAPS_API_KEY\nnpx wrangler secret put FIREBASE_WE
 See `.env.example`. Add Firebase web config to the frontend environment. Enable Email/Password and Google sign-in in Firebase Authentication. Set `FIREBASE_WEB_API_KEY` and `GOOGLE_MAPS_API_KEY` as Cloudflare Worker secrets. The API validates Firebase ID tokens before discovery and lead operations.
 
 ## Status
-Early development foundation. Firebase sign-in and authenticated Google Places discovery are implemented. AI research, persistent lead saving, approvals and production security hardening remain to be implemented.
+Early development foundation. Firebase sign-in and authenticated Google Places discovery are implemented. Persistent lead saving, approvals, website verification and production security hardening remain to be implemented.
