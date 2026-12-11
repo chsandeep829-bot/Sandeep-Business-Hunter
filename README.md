@@ -6,7 +6,7 @@ AI-assisted local business discovery, public-information research, opportunity t
 - React + TypeScript + Vite dashboard.
 - Firebase email/password and Google sign-in.
 - Firebase-token-protected Cloudflare Worker API.
-- Free-keyless business discovery through OpenStreetMap + Overpass, including phone or website details when community contributors have added them.
+- Business discovery through SerpApi Google Maps when configured, with free-keyless OpenStreetMap + Overpass fallback.
 - Conversational AI Business Hunter agent through an OpenAI-compatible Sandeep AI Gateway endpoint.
 - Individual business research with facts separated from hypotheses.
 - Sample business pipeline, searchable filters and business detail drawer.
@@ -41,16 +41,18 @@ npx wrangler login
 npx wrangler dev
 ```
 
-Set the following secrets. `AI_GATEWAY_URL` must be the full OpenAI-compatible chat completions endpoint URL:
+Set the following secrets on the Cloudflare Worker. A GitHub Actions secret is not automatically available to the running Worker; add `SERPAPI_API_KEY` here as well if you want SerpApi enabled. `AI_GATEWAY_URL` must be the full OpenAI-compatible chat completions endpoint URL:
 ```bash
 npx wrangler secret put FIREBASE_WEB_API_KEY
 npx wrangler secret put AI_GATEWAY_URL
 npx wrangler secret put AI_GATEWAY_API_KEY
+# Optional: configure SerpApi Google Maps discovery (the key belongs on the Worker)
+npx wrangler secret put SERPAPI_API_KEY
 # Optional if the gateway requires a specific model name:
 npx wrangler secret put AI_GATEWAY_MODEL
 ```
 
-Business discovery uses OpenStreetMap + Overpass and Nominatim without a Google API key, billing account, or payment card. These are public community services with fair-use limits; results and contact details may be incomplete or outdated. Do not bulk scrape. The app shows phone numbers only when they are present in OpenStreetMap data.
+Business discovery uses SerpApi Google Maps when the Worker has `SERPAPI_API_KEY`. The Worker calls `https://serpapi.com/search.json` with `engine=google_maps`; public result fields can include business name, category, address, phone, website, rating metadata and coordinates. If the key is missing or SerpApi cannot return usable results, the Worker falls back to OpenStreetMap + Overpass and Nominatim. The fallback is free-keyless but subject to public-service fair-use limits and incomplete community data. SerpApi usage is subject to its account quota, pricing and license terms; check whether your intended use is permitted before using it commercially. Do not bulk scrape.
 
 Public phone numbers are not consent to receive WhatsApp messages. The UI only opens a prefilled WhatsApp draft after the user confirms that the contact explicitly opted in; the user must review and manually send it. No WhatsApp API sending integration is configured.
 
@@ -65,8 +67,8 @@ Deploy with `npm run worker:deploy`.
 
 ## API routes
 - `GET /api/health` — public service health check.
-- `GET /api/config` — public integration configuration status, including the active OpenStreetMap discovery provider.
-- `GET /api/discover?location=...&category=...` — Firebase-authenticated OpenStreetMap/Overpass search.
+- `GET /api/config` — public integration configuration status, including the active discovery provider (SerpApi when configured, otherwise OpenStreetMap).
+- `GET /api/discover?location=...&category=...` — Firebase-authenticated business search using SerpApi Google Maps when configured, with OpenStreetMap fallback.
 - `POST /api/agent/chat` — Firebase-authenticated conversational AI agent.
 - `POST /api/research` — Firebase-authenticated AI research for a supplied public business listing.
 - `GET/POST /api/leads` — Firebase-authenticated lead API; requires D1 for persistence.
