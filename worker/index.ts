@@ -29,7 +29,7 @@ async function discoverBusinesses(url: URL, env: Env): Promise<Response> {
   if (term.length > 100 || category.length > 60) return json({ error: "Search text is too long." }, 400);
 
   const categoryText = category === "All categories" ? "businesses, shops, clinics, hospitals, restaurants and local services" : category;
-  const textQuery = [term || categoryText, category === "All categories" ? "" : category, location, "India"].filter(Boolean).join(" in ");
+  const textQuery = [term || categoryText, category === "All categories" ? "" : category, "near " + location, "India"].filter(Boolean).join(" ");
   const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     headers: {
