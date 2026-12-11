@@ -156,10 +156,10 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
 
   function add(item:PlaceResult) {
     const lead:Lead = {
-      id: "places-" + item.id, name:item.name, category:kind === "All categories" ? "Local business" : kind,
+      id: "osm-" + item.id, name:item.name, category:kind === "All categories" ? "Local business" : kind,
       area:item.address, website:item.website || undefined, phone:item.phone || undefined,
       status:"New", evidence:"Potential", opportunity:"Needs owner-confirmed research",
-      score:50, notes:"Imported from Google Places. Listing and website information require manual verification."
+      score:50, notes:"Imported from OpenStreetMap. Community-maintained listing and website information require manual verification."
     };
     onAdd(lead); setAdded(ids=>[...ids,item.id]);
   }
@@ -173,9 +173,9 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
       <button className="primary" onClick={search} disabled={loading}>{loading ? "Searching..." : <><Search size={15}/> Search businesses</>}</button>
     </div>
     {error && <div className="discover-error">{error}</div>}
-    {searched && <div className="discover-results"><div className="results-heading"><strong>{items.length} listings found</strong><span>Provider results · verify before outreach</span></div>
-      {items.length === 0 ? <div className="empty">No listings returned for this search. Try a nearby locality or broader category.</div> : items.map(item=><div className="result-row" key={item.id}><div className="business-icon"><Building2 size={17}/></div><div className="result-main"><strong>{item.name}</strong><span>{item.address}</span><small>{item.website ? "Website listed by provider" : "No website listed in provider data"}{item.phone ? " · Public phone listed" : ""}</small></div><div className="result-actions">{item.mapsUrl && <a href={item.mapsUrl} target="_blank" rel="noreferrer">Map</a>}<button className="subtle" disabled={researching===item.id} onClick={()=>runResearch(item)}>{researching===item.id ? "Researching..." : "AI research"}</button><button className="subtle" disabled={added.includes(item.id)} onClick={()=>add(item)}>{added.includes(item.id) ? "Added" : "Add lead"}</button></div>{research[item.id] && <div className="research-output">{research[item.id]}</div>}</div>)}
+    {searched && <div className="discover-results"><div className="results-heading"><strong>{items.length} listings found</strong><span>OpenStreetMap results · verify before outreach</span></div>
+      {items.length === 0 ? <div className="empty">No listings returned for this search. Try a nearby locality or broader category.</div> : items.map(item=><div className="result-row" key={item.id}><div className="business-icon"><Building2 size={17}/></div><div className="result-main"><strong>{item.name}</strong><span>{item.address}</span><small>{item.website ? "Website listed in OpenStreetMap" : "No website listed in OpenStreetMap data"}{item.phone ? " · Public phone listed" : ""}</small></div><div className="result-actions">{item.mapsUrl && <a href={item.mapsUrl} target="_blank" rel="noreferrer">Map</a>}<button className="subtle" disabled={researching===item.id} onClick={()=>runResearch(item)}>{researching===item.id ? "Researching..." : "AI research"}</button><button className="subtle" disabled={added.includes(item.id)} onClick={()=>add(item)}>{added.includes(item.id) ? "Added" : "Add lead"}</button></div>{research[item.id] && <div className="research-output">{research[item.id]}</div>}</div>)}
     </div>}
-    <div className="provider-note"><ShieldCheck size={15}/> Search requires a Google Places API key in Cloudflare. No messages or calls are sent.</div>
+    <div className="provider-note"><ShieldCheck size={15}/> Free public OpenStreetMap data is used; coverage may be incomplete. No messages or calls are sent.</div>
   </section>;
 }
