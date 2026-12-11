@@ -6,7 +6,7 @@ AI-assisted local business discovery, public-information research, opportunity t
 - React + TypeScript + Vite dashboard.
 - Firebase email/password and Google sign-in.
 - Firebase-token-protected Cloudflare Worker API.
-- Google Places API (New) business discovery when configured, including publicly listed business phone numbers; OpenStreetMap + Overpass remains the no-key fallback.
+- Free-keyless business discovery through OpenStreetMap + Overpass, including phone or website details when community contributors have added them.
 - Conversational AI Business Hunter agent through an OpenAI-compatible Sandeep AI Gateway endpoint.
 - Individual business research with facts separated from hypotheses.
 - Sample business pipeline, searchable filters and business detail drawer.
@@ -46,13 +46,11 @@ Set the following secrets. `AI_GATEWAY_URL` must be the full OpenAI-compatible c
 npx wrangler secret put FIREBASE_WEB_API_KEY
 npx wrangler secret put AI_GATEWAY_URL
 npx wrangler secret put AI_GATEWAY_API_KEY
-# Optional: enable Google Places search and public business phone fields
-npx wrangler secret put GOOGLE_PLACES_API_KEY
 # Optional if the gateway requires a specific model name:
 npx wrangler secret put AI_GATEWAY_MODEL
 ```
 
-Business discovery uses Google Places API (New) when `GOOGLE_PLACES_API_KEY` is configured; otherwise it falls back to OpenStreetMap + Overpass. Google Places normally requires billing, but Google documents a no-cost Maps Demo Key with daily limits for prototyping. Check current eligibility and supported fields here: https://developers.google.com/maps/documentation/places/web-service/get-api-key. A standard Google key can incur charges; restrict it to Places API (New), set quotas and monitor usage. OpenStreetMap fallback needs no key or payment card and has public-service usage limits. Do not bulk scrape.
+Business discovery uses OpenStreetMap + Overpass and Nominatim without a Google API key, billing account, or payment card. These are public community services with fair-use limits; results and contact details may be incomplete or outdated. Do not bulk scrape. The app shows phone numbers only when they are present in OpenStreetMap data.
 
 Public phone numbers are not consent to receive WhatsApp messages. The UI only opens a prefilled WhatsApp draft after the user confirms that the contact explicitly opted in; the user must review and manually send it. No WhatsApp API sending integration is configured.
 
@@ -67,8 +65,8 @@ Deploy with `npm run worker:deploy`.
 
 ## API routes
 - `GET /api/health` — public service health check.
-- `GET /api/config` — public integration configuration status, including whether Google Places is configured.
-- `GET /api/discover?location=...&category=...` — Firebase-authenticated Google Places search when configured, otherwise OpenStreetMap/Overpass search.
+- `GET /api/config` — public integration configuration status, including the active OpenStreetMap discovery provider.
+- `GET /api/discover?location=...&category=...` — Firebase-authenticated OpenStreetMap/Overpass search.
 - `POST /api/agent/chat` — Firebase-authenticated conversational AI agent.
 - `POST /api/research` — Firebase-authenticated AI research for a supplied public business listing.
 - `GET/POST /api/leads` — Firebase-authenticated lead API; requires D1 for persistence.
