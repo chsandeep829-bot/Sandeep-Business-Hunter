@@ -285,7 +285,12 @@ export default {
       authConfigured: Boolean(env.FIREBASE_WEB_API_KEY),
       aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY)
     });
-    if (url.pathname === "/api/agent/chat" && request.method === "POST") {\n      if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);\n      if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);\n      return chatWithAgent(request, env);\n    }\n    if (url.pathname === "/api/research" && request.method === "POST") {
+    if (url.pathname === "/api/agent/chat" && request.method === "POST") {
+      if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
+      if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);
+      return chatWithAgent(request, env);
+    }
+    if (url.pathname === "/api/research" && request.method === "POST") {
       if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
       if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);
       return researchBusiness(request, env);
