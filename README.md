@@ -6,7 +6,7 @@ AI-assisted local business discovery, public-information research, opportunity t
 - React + TypeScript + Vite dashboard.
 - Firebase email/password and Google sign-in.
 - Firebase-token-protected Cloudflare Worker API.
-- Google Places Text Search business discovery.
+- OpenStreetMap + Overpass API business discovery (no Google Maps API key required).
 - AI business research through an OpenAI-compatible Sandeep AI Gateway endpoint.
 - Sample business pipeline, searchable filters and business detail drawer.
 - Human-reviewed workflow: no automatic messages or calls.
@@ -43,14 +43,13 @@ npx wrangler dev
 Set the following secrets. `AI_GATEWAY_URL` must be the full OpenAI-compatible chat completions endpoint URL:
 ```bash
 npx wrangler secret put FIREBASE_WEB_API_KEY
-npx wrangler secret put GOOGLE_MAPS_API_KEY
 npx wrangler secret put AI_GATEWAY_URL
 npx wrangler secret put AI_GATEWAY_API_KEY
 # Optional if the gateway requires a specific model name:
 npx wrangler secret put AI_GATEWAY_MODEL
 ```
 
-Enable the Google Places API (New) and configure billing/quotas for the Google Cloud project associated with `GOOGLE_MAPS_API_KEY`.
+Business discovery uses the public Nominatim geocoder and Overpass API; no API key or payment card is required. These community services have usage limits and may be temporarily busy. Use searches responsibly and do not bulk scrape.
 
 ## Optional D1 persistence
 Create a D1 database, set its ID in `wrangler.toml`, uncomment the D1 binding, and run:
@@ -64,12 +63,12 @@ Deploy with `npm run worker:deploy`.
 ## API routes
 - `GET /api/health` — public service health check.
 - `GET /api/config` — public integration configuration status.
-- `GET /api/discover?location=...&category=...` — Firebase-authenticated Google Places search.
+- `GET /api/discover?location=...&category=...` — Firebase-authenticated OpenStreetMap/Overpass search.
 - `POST /api/research` — Firebase-authenticated AI research for a supplied public business listing.
 - `GET/POST /api/leads` — Firebase-authenticated lead API; requires D1 for persistence.
 
 ## Responsible-use rules
-- Use public business information and respect provider terms, quotas and rate limits.
+- Use public business information and respect OpenStreetMap data attribution requirements and public-service usage limits.
 - Do not collect patient data or private customer information.
 - A missing website URL is not proof of a business problem.
 - Clearly distinguish verified facts from AI-generated hypotheses.
