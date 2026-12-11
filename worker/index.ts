@@ -5,6 +5,7 @@ interface Env {
   AI_GATEWAY_API_KEY?: string;
   AI_GATEWAY_MODEL?: string;
   FIREBASE_WEB_API_KEY?: string;
+  GOOGLE_PLACES_API_KEY?: string;
 }
 
 const headers = {
@@ -160,12 +161,55 @@ function categoryFromTags(tags: Record<string, string>, fallback: string): strin
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-async function discoverBusinesses(url: URL): Promise<Response> {
+
+async function discoverGoogleBusinesses(location: string, term: string, category: string, apiKey: string): Promise<Response> {
+  const categoryText = category === "All categories" ? "businesses" : category;
+  const textQuery = [term, categoryText, "in", location].filter(Boolean).join(" ");
+  try {
+    const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,places.googleMapsUri,places.primaryTypeDisplayName"
+      },
+      body: JSON.stringify({ textQuery, pageSize: 20, languageCode: "en", regionCode: "IN" })
+    });
+    if (response.status === 429) return json({ error: "Google Places quota is temporarily exceeded. Try again later." }, 429);
+    if (!response.ok) return json({ error: "Google Places search failed. Check that Places API (New) is enabled and the API key is valid." }, 502);
+    const payload = await response.json() as { places?: Array<{
+      id?: string; displayName?: { text?: string }; formattedAddress?: string;
+      nationalPhoneNumber?: string; internationalPhoneNumber?: string; websiteUri?: string;
+      googleMapsUri?: string; primaryTypeDisplayName?: { text?: string };
+    }> };
+    const items = (payload.places ?? []).map((place, index) => ({
+      id: "google-" + (place.id || index),
+      name: place.displayName?.text || "Unnamed business",
+      category: place.primaryTypeDisplayName?.text || category,
+      address: place.formattedAddress || location,
+      website: place.websiteUri || null,
+      phone: place.nationalPhoneNumber || place.internationalPhoneNumber || null,
+      types: [],
+      mapsUrl: place.googleMapsUri || null,
+      websiteEvidence: place.websiteUri ? "Website listed by Google Places" : "No website returned by Google Places",
+      coordinates: null
+    }));
+    return json({
+      items, count: items.length, provider: "Google Places API (New)", location,
+      evidenceNote: "Google Places details and phone numbers may be incomplete or outdated. Verify listings and obtain permission before WhatsApp outreach."
+    });
+  } catch {
+    return json({ error: "Google Places could not be reached. Please try again shortly." }, 502);
+  }
+}
+
+async function discoverBusinesses(url: URL, env: Env): Promise<Response> {
   const location = (url.searchParams.get("location") ?? "").trim();
   const term = (url.searchParams.get("query") ?? "").trim();
   const category = (url.searchParams.get("category") ?? "All categories").trim();
   if (!location || location.length > 120) return json({ error: "Enter a location (up to 120 characters)." }, 400);
   if (term.length > 100 || category.length > 60) return json({ error: "Search text is too long." }, 400);
+  if (env.GOOGLE_PLACES_API_KEY) return discoverGoogleBusinesses(location, term, category, env.GOOGLE_PLACES_API_KEY);
 
   try {
     const geocodeUrl = new URL("https://nominatim.openstreetmap.org/search");
@@ -236,7 +280,8 @@ export default {
     if (url.pathname === "/api/config") return json({
       databaseConfigured: Boolean(env.DB),
       discoveryConfigured: true,
-      discoveryProvider: "OpenStreetMap + Overpass API",
+      discoveryProvider: env.GOOGLE_PLACES_API_KEY ? "Google Places API (New)" : "OpenStreetMap + Overpass API",
+      googlePlacesConfigured: Boolean(env.GOOGLE_PLACES_API_KEY),
       authConfigured: Boolean(env.FIREBASE_WEB_API_KEY),
       aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY)
     });
@@ -248,7 +293,7 @@ export default {
     if (url.pathname === "/api/discover" && request.method === "GET") {
       if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
       if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);
-      return discoverBusinesses(url);
+      return discoverBusinesses(url, env);
     }
     if ((url.pathname === "/api/leads" && (request.method === "GET" || request.method === "POST"))) {
       if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
