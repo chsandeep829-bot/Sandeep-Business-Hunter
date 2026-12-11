@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { Activity, ArrowUpRight, Bell, Building2, ChevronDown, CircleHelp, ClipboardList, Compass, Globe2, LayoutDashboard, MapPin, Search, Settings, ShieldCheck, Sparkles, Target, Users, X } from "lucide-react";
 import { demoLeads } from "./data";
 import type { Lead } from "./types";
+import type { User } from "firebase/auth";
+import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from "firebase/auth";
+import { auth, firebaseReady } from "./firebase";
 import type { User } from "firebase/auth";
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from "firebase/auth";
 import { auth, firebaseReady } from "./firebase";
@@ -17,6 +21,12 @@ const nav = [
 ];
 
 export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  useEffect(() => {
+    if (!auth) { setAuthLoading(false); return; }
+    return onAuthStateChanged(auth, current => { setUser(current); setAuthLoading(false); });
+  }, []);
   const [active, setActive] = useState("Overview");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All categories");
@@ -28,6 +38,10 @@ export default function App() {
     setLeads(items => items.map(item => item.id === id ? { ...item, status } : item));
     setSelected(current => current?.id === id ? { ...current, status } : current);
   }
+
+  if (authLoading) return <div className="auth-screen"><div className="auth-card"><div className="brand-mark">SH</div><h1>Loading workspace</h1><p>Checking your secure sign-in...</p></div></div>;
+  if (!firebaseReady || !auth) return <SetupScreen />;
+  if (!user) return <LoginScreen />;
 
   if (authLoading) return <div className="auth-screen"><div className="auth-card"><div className="brand-mark">SH</div><h1>Loading workspace</h1><p>Checking your secure sign-in...</p></div></div>;
   if (!firebaseReady || !auth) return <SetupScreen />;
@@ -113,7 +127,8 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
     try {
       const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8787";
       const params = new URLSearchParams({ location: location.trim(), query: term.trim(), category: kind });
-      const token = await user.getIdToken();\n      const response = await fetch(apiBase + "/api/discover?" + params.toString(), { headers: { Authorization: "Bearer " + token } });
+      const token = await user.getIdToken();
+      const response = await fetch(apiBase + "/api/discover?" + params.toString(), { headers: { Authorization: "Bearer " + token } });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Business search failed.");
       setItems(data.items || []); setAdded([]); setSearched(true);
