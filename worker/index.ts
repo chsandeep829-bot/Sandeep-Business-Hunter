@@ -4,6 +4,7 @@ interface Env {
   AI_GATEWAY_URL?: string;
   AI_GATEWAY_API_KEY?: string;
   GOOGLE_MAPS_API_KEY?: string;
+  FIREBASE_WEB_API_KEY?: string;
 }
 
 const headers = {
@@ -19,7 +20,7 @@ function json(data: unknown, status = 200) {
 
 async function isFirebaseUser(request: Request, env: Env): Promise<boolean> {
   if (!env.FIREBASE_WEB_API_KEY) return false;
-  const token = request.headers.get("authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return false;
   try {
     const response = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(env.FIREBASE_WEB_API_KEY), {
