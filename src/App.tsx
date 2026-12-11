@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Activity, ArrowUpRight, Bell, Building2, ChevronDown, CircleHelp, ClipboardList, Compass, Globe2, LayoutDashboard, MapPin, Search, Settings, ShieldCheck, Sparkles, Target, Users, X } from "lucide-react";
 import { demoLeads } from "./data";
 import type { Lead } from "./types";
@@ -104,7 +104,7 @@ function LoginScreen() {
   return <div className="auth-screen"><form className="auth-card" onSubmit={submit}><div className="brand-mark">SH</div><div className="eyebrow">SANDEEP DEVELOPMENTS</div><h1>{creating ? "Create your workspace account" : "Welcome back"}</h1><p>Sign in to access your business research workspace.</p><label>Email address<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters"/></label>{error && <div className="discover-error">{error}</div>}<button className="primary auth-submit" disabled={busy}>{busy ? "Please wait..." : creating ? "Create account" : "Sign in"}</button><button type="button" className="google-button" disabled={busy} onClick={google}>Continue with Google</button><button type="button" className="auth-toggle" onClick={()=>{setCreating(v=>!v);setError("");}}>{creating ? "Already have an account? Sign in" : "New here? Create an account"}</button></form></div>;
 }
 
-function Metric({label,value,detail,icon}:{label:string;value:string;detail:string;icon:React.ReactNode}) { return <div className="metric"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{detail}</small></div>; }
+function Metric({label,value,detail,icon}:{label:string;value:string;detail:string;icon:ReactNode}) { return <div className="metric"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{detail}</small></div>; }
 function Step({n,title,text}:{n:string;title:string;text:string}) { return <div className="step"><b>{n}</b><div><strong>{title}</strong><span>{text}</span></div></div>; }
 
 interface PlaceResult { id: string; name: string; address: string; website: string | null; phone: string | null; mapsUrl: string | null; websiteEvidence: string; }
