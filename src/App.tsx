@@ -6,9 +6,6 @@ import type { Lead } from "./types";
 import type { User } from "firebase/auth";
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from "firebase/auth";
 import { auth, firebaseReady } from "./firebase";
-import type { User } from "firebase/auth";
-import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from "firebase/auth";
-import { auth, firebaseReady } from "./firebase";
 
 const nav = [
   { label: "Overview", icon: LayoutDashboard },
@@ -90,7 +87,7 @@ function LoginScreen() {
   const [creating,setCreating] = useState(false);
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
-  async function submit(e:React.FormEvent) {
+  async function submit(e:FormEvent) {
     e.preventDefault(); if(!auth) return; setBusy(true); setError("");
     try {
       if(creating) await createUserWithEmailAndPassword(auth,email,password);
