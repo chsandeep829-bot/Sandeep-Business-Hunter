@@ -1,0 +1,12 @@
+name = "sandeep-business-hunter-api"
+main = "worker/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+APP_ENV = "production"
+
+# Create a D1 database and uncomment after setting its database_id:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "sandeep-business-hunter"
+# database_id = "YOUR_D1_DATABASE_ID"
