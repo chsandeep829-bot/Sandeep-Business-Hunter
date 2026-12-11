@@ -7,7 +7,8 @@ AI-assisted local business discovery, public-information research, opportunity t
 - Firebase email/password and Google sign-in.
 - Firebase-token-protected Cloudflare Worker API.
 - Google Places API (New) business discovery when configured, including publicly listed business phone numbers; OpenStreetMap + Overpass remains the no-key fallback.
-- Conversational AI Business Hunter agent through an OpenAI-compatible Sandeep AI Gateway endpoint.\n- Individual business research with facts separated from hypotheses.
+- Conversational AI Business Hunter agent through an OpenAI-compatible Sandeep AI Gateway endpoint.
+- Individual business research with facts separated from hypotheses.
 - Sample business pipeline, searchable filters and business detail drawer.
 - Human-reviewed outreach drafts; WhatsApp opens a prefilled draft only and never sends automatically.
 
@@ -67,8 +68,9 @@ Deploy with `npm run worker:deploy`.
 ## API routes
 - `GET /api/health` — public service health check.
 - `GET /api/config` — public integration configuration status, including whether Google Places is configured.
-- `GET /api/discover?location=...&category=...` — Firebase-authenticated OpenStreetMap/Overpass search.
-- `POST /api/agent/chat` — Firebase-authenticated conversational AI agent.\n- `POST /api/research` — Firebase-authenticated AI research for a supplied public business listing.
+- `GET /api/discover?location=...&category=...` — Firebase-authenticated Google Places search when configured, otherwise OpenStreetMap/Overpass search.
+- `POST /api/agent/chat` — Firebase-authenticated conversational AI agent.
+- `POST /api/research` — Firebase-authenticated AI research for a supplied public business listing.
 - `GET/POST /api/leads` — Firebase-authenticated lead API; requires D1 for persistence.
 
 ## Responsible-use rules
