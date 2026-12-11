@@ -3,6 +3,7 @@ interface Env {
   APP_ENV?: string;
   AI_GATEWAY_URL?: string;
   AI_GATEWAY_API_KEY?: string;
+  AI_GATEWAY_MODEL?: string;
   GOOGLE_MAPS_API_KEY?: string;
   FIREBASE_WEB_API_KEY?: string;
 }
@@ -32,6 +33,50 @@ async function isFirebaseUser(request: Request, env: Env): Promise<boolean> {
     const data = await response.json() as { users?: unknown[] };
     return Array.isArray(data.users) && data.users.length > 0;
   } catch { return false; }
+}
+
+async function researchBusiness(request: Request, env: Env): Promise<Response> {
+  if (!env.AI_GATEWAY_URL || !env.AI_GATEWAY_API_KEY) {
+    return json({ error: "AI research is not configured. Add AI_GATEWAY_URL and AI_GATEWAY_API_KEY as Worker secrets." }, 503);
+  }
+  let body: { business?: Record<string, unknown> };
+  try { body = await request.json() as { business?: Record<string, unknown> }; }
+  catch { return json({ error: "Invalid JSON request." }, 400); }
+  const business = body.business ?? {};
+  const name = typeof business.name === "string" ? business.name.trim().slice(0,120) : "";
+  const category = typeof business.category === "string" ? business.category.trim().slice(0,80) : "";
+  const area = typeof business.area === "string" ? business.area.trim().slice(0,180) : "";
+  const website = typeof business.website === "string" ? business.website.trim().slice(0,240) : "";
+  if (!name || !category || !area) return json({ error: "Business name, category and area are required." }, 400);
+
+  const prompt = [
+    "Research this public business listing to help a small software studio prepare a useful, respectful first conversation.",
+    "Use only the facts supplied below. Do not invent facts, reviews, technical problems, revenue, staff details or customer information.",
+    "Separate observed facts from hypotheses. A missing website URL in a directory is not proof that the business has no website.",
+    "Do not request or infer patient data, private customer data, or other sensitive personal information.",
+    "Return concise sections: Public facts supplied; Possible digital improvements (clearly labelled hypotheses); Questions to ask the owner; Suitable software ideas; Evidence still needed.",
+    "Do not write or send an unsolicited message. Do not claim the business needs a product unless the owner confirms it.",
+    JSON.stringify({ name, category, area, website: website || "Not listed in the supplied record" })
+  ].join("\n\n");
+
+  const response = await fetch(env.AI_GATEWAY_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json", "authorization": "Bearer " + env.AI_GATEWAY_API_KEY },
+    body: JSON.stringify({
+      model: env.AI_GATEWAY_MODEL || "auto",
+      messages: [
+        { role: "system", content: "You are a cautious business research assistant. Clearly label hypotheses and never fabricate evidence." },
+        { role: "user", content: prompt }
+      ],
+      temperature: 0.2,
+      max_tokens: 850
+    })
+  });
+  if (!response.ok) return json({ error: "The AI gateway returned an error. Check the configured endpoint, model and API key." }, 502);
+  const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+  const analysis = result.choices?.[0]?.message?.content;
+  if (typeof analysis !== "string" || !analysis.trim()) return json({ error: "The AI gateway returned an empty research result." }, 502);
+  return json({ analysis, evidence: "AI-generated hypotheses based only on supplied public listing data; owner confirmation required." });
 }
 
 async function discoverBusinesses(url: URL, env: Env): Promise<Response> {
@@ -84,8 +129,14 @@ export default {
       aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY),
       databaseConfigured: Boolean(env.DB),
       discoveryConfigured: Boolean(env.GOOGLE_MAPS_API_KEY),
-      authConfigured: Boolean(env.FIREBASE_WEB_API_KEY)
+      authConfigured: Boolean(env.FIREBASE_WEB_API_KEY),
+      aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY)
     });
+    if (url.pathname === "/api/research" && request.method === "POST") {
+      if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
+      if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);
+      return researchBusiness(request, env);
+    }
     if (url.pathname === "/api/discover" && request.method === "GET") {
       if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
       if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);
