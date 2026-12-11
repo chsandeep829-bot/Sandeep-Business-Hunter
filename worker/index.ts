@@ -78,6 +78,47 @@ async function researchBusiness(request: Request, env: Env): Promise<Response> {
   return json({ analysis, evidence: "AI-generated hypotheses based only on supplied public listing data; owner confirmation required." });
 }
 
+
+async function chatWithAgent(request: Request, env: Env): Promise<Response> {
+  if (!env.AI_GATEWAY_URL || !env.AI_GATEWAY_API_KEY) {
+    return json({ error: "AI Agent is not configured. Add AI_GATEWAY_URL and AI_GATEWAY_API_KEY as Worker secrets." }, 503);
+  }
+  let body: { messages?: Array<{ role?: unknown; content?: unknown }> };
+  try { body = await request.json() as typeof body; }
+  catch { return json({ error: "Invalid JSON request." }, 400); }
+  const input = body.messages;
+  if (!Array.isArray(input) || input.length < 1 || input.length > 16) {
+    return json({ error: "Send between 1 and 16 recent chat messages." }, 400);
+  }
+  const messages: Array<{ role: "user" | "assistant"; content: string }> = [];
+  for (const item of input) {
+    if (!item || (item.role !== "user" && item.role !== "assistant") || typeof item.content !== "string" || !item.content.trim() || item.content.length > 4000) {
+      return json({ error: "Each message must have a valid user or assistant role and text up to 4,000 characters." }, 400);
+    }
+    messages.push({ role: item.role, content: item.content.trim() });
+  }
+  if (messages[messages.length - 1].role !== "user") return json({ error: "The latest chat message must be from the user." }, 400);
+
+  const response = await fetch(env.AI_GATEWAY_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json", "authorization": "Bearer " + env.AI_GATEWAY_API_KEY },
+    body: JSON.stringify({
+      model: env.AI_GATEWAY_MODEL || "auto",
+      messages: [
+        { role: "system", content: "You are Sandeep Business Hunter, a careful AI business development assistant for a small software studio. Help with ethical business research, software ideas, requirements, project planning, and proposal drafts. Use only facts provided in the conversation; never invent business details, customer reviews, revenue, technical problems, or contact information. Clearly label assumptions and hypotheses. Do not treat missing directory information as proof that a business lacks a service or website. Do not request patient data, private customer information, passwords, payment credentials, or other sensitive personal data. Do not send messages, make calls, or claim to have contacted anyone. Outreach must remain a draft for human review. Keep answers practical, clear, and age-appropriate." },
+        ...messages
+      ],
+      temperature: 0.3,
+      max_tokens: 1000
+    })
+  });
+  if (!response.ok) return json({ error: "The AI Gateway returned an error. Check its endpoint, model and API key." }, 502);
+  const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+  const reply = result.choices?.[0]?.message?.content;
+  if (typeof reply !== "string" || !reply.trim()) return json({ error: "The AI Gateway returned an empty response." }, 502);
+  return json({ reply });
+}
+
 function overpassSelectors(category: string): string[] {
   const businessAmenity = "hospital|clinic|doctors|dentist|pharmacy|restaurant|cafe|fast_food|school|college|university|bank|atm|fuel|car_repair";
   switch (category) {
@@ -199,7 +240,7 @@ export default {
       authConfigured: Boolean(env.FIREBASE_WEB_API_KEY),
       aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY)
     });
-    if (url.pathname === "/api/research" && request.method === "POST") {
+    if (url.pathname === "/api/agent/chat" && request.method === "POST") {\n      if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);\n      if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);\n      return chatWithAgent(request, env);\n    }\n    if (url.pathname === "/api/research" && request.method === "POST") {
       if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
       if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);
       return researchBusiness(request, env);
