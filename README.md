@@ -3,10 +3,10 @@
 AI-assisted local business discovery, public-information research, opportunity tracking and human-reviewed proposal preparation for Sandeep Developments.
 
 ## Current foundation
-- React + TypeScript + Vite dashboard.
+- React + TypeScript + Vite dashboard with Firebase email/password and Google sign-in.
 - Searchable business pipeline and a Google Places discovery panel (requires a provider key).
 - Business detail drawer and editable lead status.
-- Cloudflare Worker API with health/config, business discovery and lead endpoints.
+- Firebase-token-protected Cloudflare Worker API with health/config, Google Places discovery and lead endpoints.
 - Optional Cloudflare D1 schema for persistent leads.
 - GitHub Actions build workflow.
 
@@ -41,7 +41,7 @@ Set provider credentials as Worker secrets, never as `VITE_*` frontend variables
 ```bash
 npx wrangler secret put AI_GATEWAY_URL
 npx wrangler secret put AI_GATEWAY_API_KEY
-npx wrangler secret put GOOGLE_MAPS_API_KEY
+npx wrangler secret put GOOGLE_MAPS_API_KEY\nnpx wrangler secret put FIREBASE_WEB_API_KEY
 ``
 
 ## Planned integrations
@@ -60,7 +60,7 @@ npx wrangler secret put GOOGLE_MAPS_API_KEY
 - Do not send unsolicited messages automatically.
 
 ## Environment
-See `.env.example`. Firebase client configuration is intended for public client-side app initialization; server-side secrets must remain in Cloudflare Worker secrets.
+See `.env.example`. Add Firebase web config to the frontend environment. Enable Email/Password and Google sign-in in Firebase Authentication. Set `FIREBASE_WEB_API_KEY` and `GOOGLE_MAPS_API_KEY` as Cloudflare Worker secrets. The API validates Firebase ID tokens before discovery and lead operations.
 
 ## Status
 Early development foundation. Live discovery, authentication wiring, provider integrations, approvals and production security hardening remain to be implemented.
