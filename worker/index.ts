@@ -5,6 +5,7 @@ interface Env {
   AI_GATEWAY_API_KEY?: string;
   AI_GATEWAY_MODEL?: string;
   FIREBASE_WEB_API_KEY?: string;
+  SERPAPI_API_KEY?: string;
 }
 
 const headers = {
@@ -161,7 +162,74 @@ function categoryFromTags(tags: Record<string, string>, fallback: string): strin
 }
 
 
+async function discoverSerpApi(url: URL, env: Env): Promise<Response | null> {
+  if (!env.SERPAPI_API_KEY) return null;
+  const location = (url.searchParams.get("location") ?? "").trim();
+  const term = (url.searchParams.get("query") ?? "").trim();
+  const category = (url.searchParams.get("category") ?? "All categories").trim();
+  const searchTerm = term || (category === "All categories" ? "businesses" : category);
+  const endpoint = new URL("https://serpapi.com/search.json");
+  endpoint.search = new URLSearchParams({
+    engine: "google_maps",
+    type: "search",
+    q: searchTerm + " in " + location,
+    gl: "in",
+    hl: "en",
+    api_key: env.SERPAPI_API_KEY
+  }).toString();
+  try {
+    const response = await fetch(endpoint.toString(), { headers: { "accept": "application/json" } });
+    if (!response.ok) return null;
+    const payload = await response.json() as {
+      error?: string;
+      local_results?: Array<{
+        title?: string; type?: string; address?: string; phone?: string; website?: string;
+        place_id?: string; data_id?: string; data_cid?: string;
+        gps_coordinates?: { latitude?: number; longitude?: number };
+      }>;
+    };
+    if (payload.error || !Array.isArray(payload.local_results)) return null;
+    const items = payload.local_results.slice(0, 40).map((place, index) => {
+      const name = place.title?.trim() || "Business listing";
+      const address = place.address?.trim() || location;
+      const coordinates = place.gps_coordinates;
+      return {
+        id: "serpapi-" + (place.place_id || place.data_id || place.data_cid || String(index)),
+        name,
+        category: place.type || (category === "All categories" ? "Local business" : category),
+        address,
+        website: place.website || null,
+        phone: place.phone || null,
+        types: place.type ? [place.type] : [],
+        mapsUrl: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(name + " " + address),
+        websiteEvidence: place.website ? "Website listed in SerpApi Google Maps result" : "No website returned in this result",
+        coordinates: typeof coordinates?.latitude === "number" && typeof coordinates?.longitude === "number"
+          ? { lat: coordinates.latitude, lon: coordinates.longitude } : null
+      };
+    });
+    return json({
+      items,
+      count: items.length,
+      provider: "SerpApi · Google Maps",
+      location,
+      evidenceNote: "Search results may be incomplete or outdated. Verify business identity and contact details. Public phone numbers are not permission to send messages."
+    });
+  } catch {
+    return null;
+  }
+}
+
 async function discoverBusinesses(url: URL, env: Env): Promise<Response> {
+  const serpApiResult = await discoverSerpApi(url, env);
+  if (serpApiResult) return serpApiResult;
+  const fallback = await discoverOpenStreetMap(url);
+  if (!env.SERPAPI_API_KEY) return fallback;
+  if (!fallback.ok) return fallback;
+  const data = await fallback.json() as Record<string, unknown>;
+  return json({ ...data, provider: "OpenStreetMap + Overpass API (SerpApi unavailable; fallback used)", fallbackNote: "SerpApi could not return results for this request, so the free OpenStreetMap fallback was used." });
+}
+
+async function discoverOpenStreetMap(url: URL): Promise<Response> {
   const location = (url.searchParams.get("location") ?? "").trim();
   const term = (url.searchParams.get("query") ?? "").trim();
   const category = (url.searchParams.get("category") ?? "All categories").trim();
@@ -236,7 +304,7 @@ export default {
     if (url.pathname === "/api/config") return json({
       databaseConfigured: Boolean(env.DB),
       discoveryConfigured: true,
-      discoveryProvider: "OpenStreetMap + Overpass API",
+      discoveryProvider: env.SERPAPI_API_KEY ? "SerpApi · Google Maps (OpenStreetMap fallback)" : "OpenStreetMap + Overpass API",
       authConfigured: Boolean(env.FIREBASE_WEB_API_KEY),
       aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY)
     });
