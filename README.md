@@ -7,7 +7,7 @@ AI-assisted local business discovery, public-information research, opportunity t
 - Firebase email/password and Google sign-in.
 - Firebase-token-protected Cloudflare Worker API.
 - OpenStreetMap + Overpass API business discovery (no Google Maps API key required).
-- AI business research through an OpenAI-compatible Sandeep AI Gateway endpoint.
+- Conversational AI Business Hunter agent through an OpenAI-compatible Sandeep AI Gateway endpoint.\n- Individual business research with facts separated from hypotheses.
 - Sample business pipeline, searchable filters and business detail drawer.
 - Human-reviewed workflow: no automatic messages or calls.
 
@@ -64,7 +64,7 @@ Deploy with `npm run worker:deploy`.
 - `GET /api/health` — public service health check.
 - `GET /api/config` — public integration configuration status.
 - `GET /api/discover?location=...&category=...` — Firebase-authenticated OpenStreetMap/Overpass search.
-- `POST /api/research` — Firebase-authenticated AI research for a supplied public business listing.
+- `POST /api/agent/chat` — Firebase-authenticated conversational AI agent.\n- `POST /api/research` — Firebase-authenticated AI research for a supplied public business listing.
 - `GET/POST /api/leads` — Firebase-authenticated lead API; requires D1 for persistence.
 
 ## Responsible-use rules
