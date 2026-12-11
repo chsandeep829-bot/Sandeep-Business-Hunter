@@ -45,7 +45,7 @@ npx wrangler secret put GOOGLE_MAPS_API_KEY\nnpx wrangler secret put FIREBASE_WE
 ``
 
 ## Planned integrations
-1. Live business discovery via Google Places Text Search (requires Places API access and a key).
+1. Expanded discovery filters and persistent lead saving (Google Places Text Search is integrated; requires Places API access and a key).
 2. Website presence checks and source-backed research.
 3. AI opportunity analysis through the Sandeep AI Gateway.
 4. Lead qualification, evidence tracking and proposal drafting.
@@ -63,4 +63,4 @@ npx wrangler secret put GOOGLE_MAPS_API_KEY\nnpx wrangler secret put FIREBASE_WE
 See `.env.example`. Add Firebase web config to the frontend environment. Enable Email/Password and Google sign-in in Firebase Authentication. Set `FIREBASE_WEB_API_KEY` and `GOOGLE_MAPS_API_KEY` as Cloudflare Worker secrets. The API validates Firebase ID tokens before discovery and lead operations.
 
 ## Status
-Early development foundation. Live discovery, authentication wiring, provider integrations, approvals and production security hardening remain to be implemented.
+Early development foundation. Firebase sign-in and authenticated Google Places discovery are implemented. AI research, persistent lead saving, approvals and production security hardening remain to be implemented.
