@@ -17,6 +17,22 @@ function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers });
 }
 
+async function isFirebaseUser(request: Request, env: Env): Promise<boolean> {
+  if (!env.FIREBASE_WEB_API_KEY) return false;
+  const token = request.headers.get("authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  if (!token) return false;
+  try {
+    const response = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(env.FIREBASE_WEB_API_KEY), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken: token })
+    });
+    if (!response.ok) return false;
+    const data = await response.json() as { users?: unknown[] };
+    return Array.isArray(data.users) && data.users.length > 0;
+  } catch { return false; }
+}
+
 async function discoverBusinesses(url: URL, env: Env): Promise<Response> {
   if (!env.GOOGLE_MAPS_API_KEY) {
     return json({ error: "Business discovery is not configured yet. Add GOOGLE_MAPS_API_KEY as a Cloudflare Worker secret." }, 503);
@@ -68,7 +84,15 @@ export default {
       databaseConfigured: Boolean(env.DB),
       discoveryConfigured: Boolean(env.GOOGLE_MAPS_API_KEY)
     });
-    if (url.pathname === "/api/discover" && request.method === "GET") return discoverBusinesses(url, env);
+    if (url.pathname === "/api/discover" && request.method === "GET") {
+      if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
+      if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);
+      return discoverBusinesses(url, env);
+    }
+    if ((url.pathname === "/api/leads" && (request.method === "GET" || request.method === "POST"))) {
+      if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
+      if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);
+    }
     if (url.pathname === "/api/leads" && request.method === "GET") {
       if (!env.DB) return json({ items: [], mode: "demo", message: "Connect D1 to enable persistent lead storage." });
       const result = await env.DB.prepare("SELECT id,name,category,area,website,status,evidence,opportunity,score,notes,created_at FROM leads ORDER BY created_at DESC LIMIT 200").all();
