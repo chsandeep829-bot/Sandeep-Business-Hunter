@@ -156,6 +156,12 @@ function Metric({label,value,detail,icon}:{label:string;value:string;detail:stri
 function Step({n,title,text}:{n:string;title:string;text:string}) { return <div className="step"><b>{n}</b><div><strong>{title}</strong><span>{text}</span></div></div>; }
 
 interface PlaceResult { id: string; name: string; address: string; website: string | null; phone: string | null; mapsUrl: string | null; websiteEvidence: string; }
+function normalizeWhatsAppNumber(phone: string): string {
+  const digits = phone.replace(/\\D/g, "");
+  if (digits.length === 10) return "91" + digits;
+  if (digits.startsWith("0")) return "91" + digits.slice(1);
+  return digits;
+}
 function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
   const [location,setLocation] = useState("");
   const [term,setTerm] = useState("");
