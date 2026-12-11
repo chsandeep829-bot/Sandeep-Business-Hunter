@@ -1,7 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Activity, ArrowUpRight, Bell, Building2, ChevronDown, CircleHelp, ClipboardList, Compass, Globe2, LayoutDashboard, MapPin, Search, Settings, ShieldCheck, Sparkles, Target, Users, X } from "lucide-react";
 import { demoLeads } from "./data";
 import type { Lead } from "./types";
+import type { User } from "firebase/auth";
+import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from "firebase/auth";
+import { auth, firebaseReady } from "./firebase";
 
 const nav = [
   { label: "Overview", icon: LayoutDashboard },
@@ -26,20 +29,24 @@ export default function App() {
     setSelected(current => current?.id === id ? { ...current, status } : current);
   }
 
+  if (authLoading) return <div className="auth-screen"><div className="auth-card"><div className="brand-mark">SH</div><h1>Loading workspace</h1><p>Checking your secure sign-in...</p></div></div>;
+  if (!firebaseReady || !auth) return <SetupScreen />;
+  if (!user) return <LoginScreen />;
+
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">SH</div><div><strong>Sandeep</strong><span>BUSINESS HUNTER</span></div></div>
       <div className="workspace"><span className="workspace-dot" /> Sandeep Developments <ChevronDown size={14}/></div>
       <div className="nav-label">WORKSPACE</div>
       <nav>{nav.map(item => <button key={item.label} className={active === item.label ? "nav-item active" : "nav-item"} onClick={() => setActive(item.label)}><item.icon size={17}/><span>{item.label}</span>{item.label === "Outreach drafts" && <i>3</i>}</button>)}</nav>
-      <div className="sidebar-bottom"><button className="nav-item" onClick={() => setActive("Settings")}><Settings size={17}/>Settings</button><button className="nav-item" onClick={() => setActive("Help")}><CircleHelp size={17}/>Help center</button><div className="profile"><div className="avatar">SD</div><div><strong>Sandeep Developments</strong><small>Workspace owner</small></div><ChevronDown size={15}/></div></div>
+      <div className="sidebar-bottom"><button className="nav-item" onClick={() => setActive("Settings")}><Settings size={17}/>Settings</button><button className="nav-item" onClick={() => setActive("Help")}><CircleHelp size={17}/>Help center</button><button className="profile profile-button" onClick={() => signOut(auth)}><div className="avatar">SD</div><div><strong>{user.displayName || user.email}</strong><small>Sign out</small></div><ChevronDown size={15}/></button></div>
     </aside>
     <main className="main">
       <header className="topbar"><div className="crumb">Workspace <span>/</span> {active}</div><div className="top-actions"><span className="status-pill"><span/> System ready</span><button className="icon-button" aria-label="Notifications"><Bell size={18}/></button><div className="avatar small">SD</div></div></header>
       <div className="page">
         <div className="welcome-row"><div><div className="eyebrow">YOUR BUSINESS GROWTH WORKSPACE</div><h1>{active === "Overview" ? "Find your next opportunity." : active}</h1><p>Discover local businesses, understand their digital needs, and organize opportunities.</p></div><button className="primary" onClick={() => setActive("Discover businesses")}><Compass size={16}/> Discover businesses</button></div>
         <div className="notice"><ShieldCheck size={18}/><div><strong>Human-approved outreach</strong><span>Research and message drafts stay in your workspace. Nothing is sent automatically.</span></div><span className="notice-tag">SAFE MODE</span></div>
-        {active === "Discover businesses" && <DiscoverPanel onAdd={lead => setLeads(items => items.some(item => item.id === lead.id) ? items : [lead, ...items])} />}
+        {active === "Discover businesses" && <DiscoverPanel user={user} onAdd={lead => setLeads(items => items.some(item => item.id === lead.id) ? items : [lead, ...items])} />}
         <section className="metrics">
           <Metric label="Businesses tracked" value={String(leads.length).padStart(2,"0")} detail="Demo workspace data" icon={<Building2/>}/>
           <Metric label="Potential opportunities" value="12" detail="Illustrative estimate" icon={<Target/>}/>
@@ -60,11 +67,37 @@ export default function App() {
   </div>;
 }
 
+function SetupScreen() {
+  return <div className="auth-screen"><div className="auth-card"><div className="brand-mark">SH</div><div className="eyebrow">SANDEEP DEVELOPMENTS</div><h1>Connect Firebase Authentication</h1><p>This app requires Firebase sign-in before opening the workspace. Add your Firebase web configuration to the frontend environment variables, then rebuild.</p><code>VITE_FIREBASE_API_KEY<br/>VITE_FIREBASE_AUTH_DOMAIN<br/>VITE_FIREBASE_PROJECT_ID<br/>VITE_FIREBASE_APP_ID</code><small>Enable Email/Password and Google providers in Firebase Authentication.</small></div></div>;
+}
+function LoginScreen() {
+  const [email,setEmail] = useState("");
+  const [password,setPassword] = useState("");
+  const [creating,setCreating] = useState(false);
+  const [error,setError] = useState("");
+  const [busy,setBusy] = useState(false);
+  async function submit(e:React.FormEvent) {
+    e.preventDefault(); if(!auth) return; setBusy(true); setError("");
+    try {
+      if(creating) await createUserWithEmailAndPassword(auth,email,password);
+      else await signInWithEmailAndPassword(auth,email,password);
+    } catch(err) { setError(err instanceof Error ? err.message : "Sign-in failed."); }
+    finally { setBusy(false); }
+  }
+  async function google() {
+    if(!auth) return; setBusy(true); setError("");
+    try { await signInWithPopup(auth,new GoogleAuthProvider()); }
+    catch(err) { setError(err instanceof Error ? err.message : "Google sign-in failed."); }
+    finally { setBusy(false); }
+  }
+  return <div className="auth-screen"><form className="auth-card" onSubmit={submit}><div className="brand-mark">SH</div><div className="eyebrow">SANDEEP DEVELOPMENTS</div><h1>{creating ? "Create your workspace account" : "Welcome back"}</h1><p>Sign in to access your business research workspace.</p><label>Email address<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input type="password" required minLength={6} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters"/></label>{error && <div className="discover-error">{error}</div>}<button className="primary auth-submit" disabled={busy}>{busy ? "Please wait..." : creating ? "Create account" : "Sign in"}</button><button type="button" className="google-button" disabled={busy} onClick={google}>Continue with Google</button><button type="button" className="auth-toggle" onClick={()=>{setCreating(v=>!v);setError("");}}>{creating ? "Already have an account? Sign in" : "New here? Create an account"}</button></form></div>;
+}
+
 function Metric({label,value,detail,icon}:{label:string;value:string;detail:string;icon:React.ReactNode}) { return <div className="metric"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{detail}</small></div>; }
 function Step({n,title,text}:{n:string;title:string;text:string}) { return <div className="step"><b>{n}</b><div><strong>{title}</strong><span>{text}</span></div></div>; }
 
 interface PlaceResult { id: string; name: string; address: string; website: string | null; phone: string | null; mapsUrl: string | null; websiteEvidence: string; }
-function DiscoverPanel({onAdd}:{onAdd:(lead:Lead)=>void}) {
+function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
   const [location,setLocation] = useState("");
   const [term,setTerm] = useState("");
   const [kind,setKind] = useState("All categories");
@@ -80,7 +113,7 @@ function DiscoverPanel({onAdd}:{onAdd:(lead:Lead)=>void}) {
     try {
       const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8787";
       const params = new URLSearchParams({ location: location.trim(), query: term.trim(), category: kind });
-      const response = await fetch(apiBase + "/api/discover?" + params.toString());
+      const token = await user.getIdToken();\n      const response = await fetch(apiBase + "/api/discover?" + params.toString(), { headers: { Authorization: "Bearer " + token } });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Business search failed.");
       setItems(data.items || []); setAdded([]); setSearched(true);
