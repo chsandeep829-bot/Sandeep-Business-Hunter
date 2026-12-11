@@ -3,12 +3,59 @@ interface Env {
   APP_ENV?: string;
   AI_GATEWAY_URL?: string;
   AI_GATEWAY_API_KEY?: string;
+  GOOGLE_MAPS_API_KEY?: string;
 }
 
-const headers = { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type,authorization" };
+const headers = {
+  "content-type": "application/json; charset=utf-8",
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET,POST,OPTIONS",
+  "access-control-allow-headers": "content-type,authorization"
+};
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers });
+}
+
+async function discoverBusinesses(url: URL, env: Env): Promise<Response> {
+  if (!env.GOOGLE_MAPS_API_KEY) {
+    return json({ error: "Business discovery is not configured yet. Add GOOGLE_MAPS_API_KEY as a Cloudflare Worker secret." }, 503);
+  }
+
+  const location = (url.searchParams.get("location") ?? "").trim();
+  const term = (url.searchParams.get("query") ?? "").trim();
+  const category = (url.searchParams.get("category") ?? "All categories").trim();
+  if (!location || location.length > 120) return json({ error: "Enter a location (up to 120 characters)." }, 400);
+  if (term.length > 100 || category.length > 60) return json({ error: "Search text is too long." }, 400);
+
+  const categoryText = category === "All categories" ? "businesses, shops, clinics, hospitals, restaurants and local services" : category;
+  const textQuery = [term || categoryText, category === "All categories" ? "" : category, location, "India"].filter(Boolean).join(" in ");
+  const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "X-Goog-Api-Key": env.GOOGLE_MAPS_API_KEY,
+      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.websiteUri,places.nationalPhoneNumber,places.types,places.googleMapsUri"
+    },
+    body: JSON.stringify({ textQuery, maxResultCount: 20, regionCode: "IN", languageCode: "en" })
+  });
+
+  if (!response.ok) {
+    return json({ error: response.status === 429 ? "The business search provider quota was reached. Try again later." : "The business search provider returned an error. Check API access and billing settings." }, 502);
+  }
+
+  const payload = await response.json() as { places?: Array<Record<string, any>> };
+  const items = (payload.places ?? []).map(place => ({
+    id: String(place.id ?? ""),
+    name: String(place.displayName?.text ?? "Unnamed business"),
+    address: String(place.formattedAddress ?? location),
+    website: typeof place.websiteUri === "string" ? place.websiteUri : null,
+    phone: typeof place.nationalPhoneNumber === "string" ? place.nationalPhoneNumber : null,
+    types: Array.isArray(place.types) ? place.types : [],
+    mapsUrl: typeof place.googleMapsUri === "string" ? place.googleMapsUri : null,
+    websiteEvidence: place.websiteUri ? "Website listed by Places" : "No website listed by Places data"
+  }));
+  return json({ items, count: items.length, provider: "Google Places", evidenceNote: "Listings are provider-sourced. Confirm business details and website status before treating them as verified leads." });
 }
 
 export default {
@@ -16,7 +63,12 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers });
     if (url.pathname === "/api/health") return json({ ok: true, service: "sandeep-business-hunter-api", environment: env.APP_ENV ?? "development" });
-    if (url.pathname === "/api/config") return json({ aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY), databaseConfigured: Boolean(env.DB) });
+    if (url.pathname === "/api/config") return json({
+      aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY),
+      databaseConfigured: Boolean(env.DB),
+      discoveryConfigured: Boolean(env.GOOGLE_MAPS_API_KEY)
+    });
+    if (url.pathname === "/api/discover" && request.method === "GET") return discoverBusinesses(url, env);
     if (url.pathname === "/api/leads" && request.method === "GET") {
       if (!env.DB) return json({ items: [], mode: "demo", message: "Connect D1 to enable persistent lead storage." });
       const result = await env.DB.prepare("SELECT id,name,category,area,website,status,evidence,opportunity,score,notes,created_at FROM leads ORDER BY created_at DESC LIMIT 200").all();
