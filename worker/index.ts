@@ -83,7 +83,8 @@ export default {
     if (url.pathname === "/api/config") return json({
       aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY),
       databaseConfigured: Boolean(env.DB),
-      discoveryConfigured: Boolean(env.GOOGLE_MAPS_API_KEY)
+      discoveryConfigured: Boolean(env.GOOGLE_MAPS_API_KEY),
+      authConfigured: Boolean(env.FIREBASE_WEB_API_KEY)
     });
     if (url.pathname === "/api/discover" && request.method === "GET") {
       if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
