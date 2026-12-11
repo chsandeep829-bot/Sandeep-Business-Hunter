@@ -1,13 +1,18 @@
 import { initializeApp, getApps } from "firebase/app";
 import { getAuth } from "firebase/auth";
 
-const config = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID
+// Firebase web configuration is public client configuration.
+// Protect data with Firebase Authentication and database/security rules.
+const firebaseConfig = {
+  apiKey: "AIzaSyDsAwUplm90XLCh-n60XXF1Dz37w8akcYU",
+  authDomain: "studio-3607214974-ad41a.firebaseapp.com",
+  databaseURL: "https://studio-3607214974-ad41a-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "studio-3607214974-ad41a",
+  storageBucket: "studio-3607214974-ad41a.firebasestorage.app",
+  messagingSenderId: "798171833576",
+  appId: "1:798171833576:web:99eb4457fd8a96dc4d155d"
 };
 
-export const firebaseReady = Object.values(config).every(value => typeof value === "string" && value.length > 0);
-export const firebaseApp = firebaseReady ? (getApps()[0] ?? initializeApp(config)) : null;
-export const auth = firebaseApp ? getAuth(firebaseApp) : null;
+export const firebaseApp = getApps()[0] ?? initializeApp(firebaseConfig);
+export const firebaseReady = true;
+export const auth = getAuth(firebaseApp);
