@@ -167,6 +167,8 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
   const [searched,setSearched] = useState(false);
   const [research,setResearch] = useState<Record<string,string>>({});
   const [researching,setResearching] = useState<string | null>(null);
+  const [whatsappConsentConfirmed,setWhatsappConsentConfirmed] = useState(false);
+  const [provider,setProvider] = useState("OpenStreetMap + Overpass API");
 
   async function search() {
     if (!location.trim()) { setError("Enter a city, area or locality to search."); return; }
@@ -178,7 +180,7 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
       const response = await fetch(apiBase + "/api/discover?" + params.toString(), { headers: { Authorization: "Bearer " + token } });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Business search failed.");
-      setItems(data.items || []); setAdded([]); setSearched(true);
+      setItems(data.items || []); setProvider(data.provider || "Business directory"); setAdded([]); setSearched(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to search right now.");
     } finally { setLoading(false); }
@@ -221,9 +223,10 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
       <button className="primary" onClick={search} disabled={loading}>{loading ? "Searching..." : <><Search size={15}/> Search businesses</>}</button>
     </div>
     {error && <div className="discover-error">{error}</div>}
-    {searched && <div className="discover-results"><div className="results-heading"><strong>{items.length} listings found</strong><span>OpenStreetMap results · verify before outreach</span></div>
-      {items.length === 0 ? <div className="empty">No listings returned for this search. Try a nearby locality or broader category.</div> : items.map(item=><div className="result-row" key={item.id}><div className="business-icon"><Building2 size={17}/></div><div className="result-main"><strong>{item.name}</strong><span>{item.address}</span><small>{item.website ? "Website listed in OpenStreetMap" : "No website listed in OpenStreetMap data"}{item.phone ? " · Public phone listed" : ""}</small></div><div className="result-actions">{item.mapsUrl && <a href={item.mapsUrl} target="_blank" rel="noreferrer">Map</a>}<button className="subtle" disabled={researching===item.id} onClick={()=>runResearch(item)}>{researching===item.id ? "Researching..." : "AI research"}</button><button className="subtle" disabled={added.includes(item.id)} onClick={()=>add(item)}>{added.includes(item.id) ? "Added" : "Add lead"}</button></div>{research[item.id] && <div className="research-output">{research[item.id]}</div>}</div>)}
+    {searched && <div className="discover-results"><div className="results-heading"><strong>{items.length} listings found</strong><span>{provider} · verify before outreach</span></div>
+      {items.length === 0 ? <div className="empty">No listings returned for this search. Try a nearby locality or broader category.</div> : items.map(item=><div className="result-row" key={item.id}><div className="business-icon"><Building2 size={17}/></div><div className="result-main"><strong>{item.name}</strong><span>{item.address}</span><small>{item.website ? "Website listed" : "No website listed"}{item.phone ? " · Public business phone: " + item.phone : " · No public phone returned"}</small></div><div className="result-actions">{item.mapsUrl && <a href={item.mapsUrl} target="_blank" rel="noreferrer">Map</a>}{item.phone && whatsappConsentConfirmed && <a className="subtle" href={"https://wa.me/" + item.phone.replace(/\\D/g,"").replace(/^0/,"91") + "?text=" + encodeURIComponent("Hello, I'm reaching out from Sandeep Developments. Would you be open to hearing about our software and digital services? If not, I won't message again.")} target="_blank" rel="noreferrer">WhatsApp draft</a>}<button className="subtle" disabled={researching===item.id} onClick={()=>runResearch(item)}>{researching===item.id ? "Researching..." : "AI research"}</button><button className="subtle" disabled={added.includes(item.id)} onClick={()=>add(item)}>{added.includes(item.id) ? "Added" : "Add lead"}</button></div>{research[item.id] && <div className="research-output">{research[item.id]}</div>}</div>)}
     </div>}
-    <div className="provider-note"><ShieldCheck size={15}/> Free public OpenStreetMap data is used; coverage may be incomplete. No messages or calls are sent.</div>
+    <label className="whatsapp-consent"><input type="checkbox" checked={whatsappConsentConfirmed} onChange={e=>setWhatsappConsentConfirmed(e.target.checked)}/> I confirm I will only open WhatsApp drafts for business contacts who have explicitly agreed to receive WhatsApp messages.</label>
+    <div className="provider-note"><ShieldCheck size={15}/> Phone numbers are public listing data, not permission to message. WhatsApp opens a draft only; you must review it and send it yourself. Verify details and follow WhatsApp rules.</div>
   </section>;
 }
