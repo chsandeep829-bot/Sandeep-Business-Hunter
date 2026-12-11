@@ -4,13 +4,13 @@ AI-assisted local business discovery, public-information research, opportunity t
 
 ## Current foundation
 - React + TypeScript + Vite dashboard.
-- Sample pipeline records, searchable by business name and category.
+- Searchable business pipeline and a Google Places discovery panel (requires a provider key).
 - Business detail drawer and editable lead status.
-- Cloudflare Worker API with health/config and lead endpoints.
+- Cloudflare Worker API with health/config, business discovery and lead endpoints.
 - Optional Cloudflare D1 schema for persistent leads.
 - GitHub Actions build workflow.
 
-> The dashboard currently contains clearly labelled demo records. It does not yet discover live businesses or verify website ownership. Do not treat sample records or AI-generated ideas as real leads.
+> The dashboard currently contains clearly labelled demo records. Live discovery works after configuring the Google Places API key. A listing without a website URL is not proof that the business has no website. Do not treat sample records or AI-generated ideas as real leads.
 
 ## Local development
 ```bash
@@ -41,10 +41,11 @@ Set provider credentials as Worker secrets, never as `VITE_*` frontend variables
 ```bash
 npx wrangler secret put AI_GATEWAY_URL
 npx wrangler secret put AI_GATEWAY_API_KEY
+npx wrangler secret put GOOGLE_MAPS_API_KEY
 ``
 
 ## Planned integrations
-1. Live business discovery using a permitted Places/business data provider.
+1. Live business discovery via Google Places Text Search (requires Places API access and a key).
 2. Website presence checks and source-backed research.
 3. AI opportunity analysis through the Sandeep AI Gateway.
 4. Lead qualification, evidence tracking and proposal drafting.
