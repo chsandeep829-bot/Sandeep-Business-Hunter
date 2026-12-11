@@ -193,7 +193,6 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers });
     if (url.pathname === "/api/health") return json({ ok: true, service: "sandeep-business-hunter-api", environment: env.APP_ENV ?? "development" });
     if (url.pathname === "/api/config") return json({
-      aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY),
       databaseConfigured: Boolean(env.DB),
       discoveryConfigured: true,
       discoveryProvider: "OpenStreetMap + Overpass API",
