@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Activity, ArrowUpRight, Bell, Building2, ChevronDown, CircleHelp, ClipboardList, Compass, Globe2, LayoutDashboard, MapPin, Search, Settings, ShieldCheck, Sparkles, Target, Users, X } from "lucide-react";
+import { Activity, ArrowUpRight, Bell, Building2, ChevronDown, CircleHelp, ClipboardList, Compass, Globe2, LayoutDashboard, MapPin, Search, Send, Settings, ShieldCheck, Sparkles, Target, Users, X } from "lucide-react";
 import { demoLeads } from "./data";
 import type { Lead } from "./types";
 import type { User } from "firebase/auth";
@@ -11,7 +11,7 @@ const nav = [
   { label: "Overview", icon: LayoutDashboard },
   { label: "Discover businesses", icon: Compass },
   { label: "Businesses", icon: Building2 },
-  { label: "AI research", icon: Sparkles },
+  { label: "AI Agent", icon: Sparkles },
   { label: "Opportunities", icon: Target },
   { label: "Outreach drafts", icon: ClipboardList },
   { label: "Projects", icon: Activity }
@@ -58,6 +58,7 @@ export default function App() {
         <div className="welcome-row"><div><div className="eyebrow">YOUR BUSINESS GROWTH WORKSPACE</div><h1>{active === "Overview" ? "Find your next opportunity." : active}</h1><p>Discover local businesses, understand their digital needs, and organize opportunities.</p></div><button className="primary" onClick={() => setActive("Discover businesses")}><Compass size={16}/> Discover businesses</button></div>
         <div className="notice"><ShieldCheck size={18}/><div><strong>Human-approved outreach</strong><span>Research and message drafts stay in your workspace. Nothing is sent automatically.</span></div><span className="notice-tag">SAFE MODE</span></div>
         {active === "Discover businesses" && <DiscoverPanel user={user} onAdd={lead => setLeads(items => items.some(item => item.id === lead.id) ? items : [lead, ...items])} />}
+        {active === "AI Agent" && <AgentPanel user={user} />}
         <section className="metrics">
           <Metric label="Businesses tracked" value={String(leads.length).padStart(2,"0")} detail="Demo workspace data" icon={<Building2/>}/>
           <Metric label="Potential opportunities" value="12" detail="Illustrative estimate" icon={<Target/>}/>
@@ -76,6 +77,53 @@ export default function App() {
     </main>
     {selected && <div className="drawer-backdrop" onClick={()=>setSelected(null)}><aside className="drawer" onClick={e=>e.stopPropagation()}><div className="drawer-head"><div><span className="eyebrow">BUSINESS RECORD</span><h2>{selected.name}</h2></div><button className="icon-button" onClick={()=>setSelected(null)}><X size={18}/></button></div><p className="drawer-note">{selected.notes}</p><div className="detail-row"><span>Category</span><strong>{selected.category}</strong></div><div className="detail-row"><span>Area</span><strong>{selected.area}</strong></div><div className="detail-row"><span>Evidence</span><strong>{selected.evidence}</strong></div><div className="detail-row"><span>Opportunity</span><strong>{selected.opportunity}</strong></div><div className="detail-row"><span>Fit score</span><strong>{selected.score}/100</strong></div><label className="field-label">Update lead status</label><select value={selected.status} onChange={e=>updateStatus(selected.id,e.target.value as Lead["status"])}>{["New","Researching","Qualified","Contacted","Not a fit"].map(s=><option key={s}>{s}</option>)}</select><div className="drawer-warning"><ShieldCheck size={16}/> This record is sample data. Verify details before contacting anyone.</div></aside></div>}
   </div>;
+}
+
+
+interface AgentMessage { role: "user" | "assistant"; content: string; }
+function AgentPanel({user}:{user:User}) {
+  const [messages,setMessages] = useState<AgentMessage[]>([
+    { role:"assistant", content:"Hi! I’m your Sandeep Business Hunter AI Agent. I can help plan business research, explain digital solutions, review public business listings, and prepare proposal drafts. What would you like to work on?" }
+  ]);
+  const [draft,setDraft] = useState("");
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState("");
+  async function sendMessage(e:FormEvent) {
+    e.preventDefault();
+    const content = draft.trim();
+    if (!content || busy) return;
+    const next = [...messages,{role:"user" as const,content}];
+    setMessages(next); setDraft(""); setBusy(true); setError("");
+    try {
+      const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8787";
+      const token = await user.getIdToken();
+      const response = await fetch(apiBase + "/api/agent/chat", {
+        method:"POST",
+        headers:{"content-type":"application/json",Authorization:"Bearer "+token},
+        body:JSON.stringify({messages:next.slice(-16)})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "The AI Agent could not respond.");
+      if (typeof data.reply !== "string" || !data.reply.trim()) throw new Error("The AI Agent returned an empty response.");
+      setMessages(current=>[...current,{role:"assistant",content:data.reply}]);
+    } catch(err) {
+      setError(err instanceof Error ? err.message : "Unable to reach the AI Agent.");
+    } finally { setBusy(false); }
+  }
+  return <section className="content-card agent-card">
+    <div className="section-head"><div><h2>Business Hunter AI Agent</h2><p>Ask questions, plan research, and prepare ideas for human review.</p></div><Sparkles size={19}/></div>
+    <div className="agent-safety"><ShieldCheck size={16}/> Uses your secure AI Gateway. It does not contact businesses or send messages.</div>
+    <div className="agent-messages" aria-live="polite">
+      {messages.map((message,index)=><div className={"agent-message "+message.role} key={index}><span>{message.role === "assistant" ? "AI AGENT" : "YOU"}</span><p>{message.content}</p></div>)}
+      {busy && <div className="agent-typing">AI Agent is thinking...</div>}
+    </div>
+    {error && <div className="discover-error">{error}</div>}
+    <form className="agent-composer" onSubmit={sendMessage}>
+      <textarea value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Ask your business assistant..." rows={2} maxLength={4000} disabled={busy}/>
+      <button className="primary" type="submit" disabled={busy || !draft.trim()}><Send size={15}/>{busy ? "Sending..." : "Send"}</button>
+    </form>
+    <div className="agent-footnote">AI responses can be wrong. Verify facts and review all proposals before using them.</div>
+  </section>;
 }
 
 function SetupScreen() {
