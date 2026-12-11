@@ -39,6 +39,7 @@ export default function App() {
       <div className="page">
         <div className="welcome-row"><div><div className="eyebrow">YOUR BUSINESS GROWTH WORKSPACE</div><h1>{active === "Overview" ? "Find your next opportunity." : active}</h1><p>Discover local businesses, understand their digital needs, and organize opportunities.</p></div><button className="primary" onClick={() => setActive("Discover businesses")}><Compass size={16}/> Discover businesses</button></div>
         <div className="notice"><ShieldCheck size={18}/><div><strong>Human-approved outreach</strong><span>Research and message drafts stay in your workspace. Nothing is sent automatically.</span></div><span className="notice-tag">SAFE MODE</span></div>
+        {active === "Discover businesses" && <DiscoverPanel onAdd={lead => setLeads(items => items.some(item => item.id === lead.id) ? items : [lead, ...items])} />}
         <section className="metrics">
           <Metric label="Businesses tracked" value={String(leads.length).padStart(2,"0")} detail="Demo workspace data" icon={<Building2/>}/>
           <Metric label="Potential opportunities" value="12" detail="Illustrative estimate" icon={<Target/>}/>
@@ -61,3 +62,55 @@ export default function App() {
 
 function Metric({label,value,detail,icon}:{label:string;value:string;detail:string;icon:React.ReactNode}) { return <div className="metric"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{detail}</small></div>; }
 function Step({n,title,text}:{n:string;title:string;text:string}) { return <div className="step"><b>{n}</b><div><strong>{title}</strong><span>{text}</span></div></div>; }
+
+interface PlaceResult { id: string; name: string; address: string; website: string | null; phone: string | null; mapsUrl: string | null; websiteEvidence: string; }
+function DiscoverPanel({onAdd}:{onAdd:(lead:Lead)=>void}) {
+  const [location,setLocation] = useState("");
+  const [term,setTerm] = useState("");
+  const [kind,setKind] = useState("All categories");
+  const [items,setItems] = useState<PlaceResult[]>([]);
+  const [added,setAdded] = useState<string[]>([]);
+  const [loading,setLoading] = useState(false);
+  const [error,setError] = useState("");
+  const [searched,setSearched] = useState(false);
+
+  async function search() {
+    if (!location.trim()) { setError("Enter a city, area or locality to search."); return; }
+    setLoading(true); setError(""); setSearched(false);
+    try {
+      const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8787";
+      const params = new URLSearchParams({ location: location.trim(), query: term.trim(), category: kind });
+      const response = await fetch(apiBase + "/api/discover?" + params.toString());
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Business search failed.");
+      setItems(data.items || []); setAdded([]); setSearched(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to search right now.");
+    } finally { setLoading(false); }
+  }
+
+  function add(item:PlaceResult) {
+    const lead:Lead = {
+      id: "places-" + item.id, name:item.name, category:kind === "All categories" ? "Local business" : kind,
+      area:item.address, website:item.website || undefined, phone:item.phone || undefined,
+      status:"New", evidence:"Potential", opportunity:"Needs owner-confirmed research",
+      score:50, notes:"Imported from Google Places. Listing and website information require manual verification."
+    };
+    onAdd(lead); setAdded(ids=>[...ids,item.id]);
+  }
+
+  return <section className="content-card discover-card">
+    <div className="section-head"><div><h2>Find nearby businesses</h2><p>Search public business listings. Choose the location yourself.</p></div><Compass size={19}/></div>
+    <div className="discover-form">
+      <label>Location<input value={location} onChange={e=>setLocation(e.target.value)} placeholder="e.g. Gudivada, Andhra Pradesh"/></label>
+      <label>Business category<select value={kind} onChange={e=>setKind(e.target.value)}><option>All categories</option><option>Healthcare</option><option>Retail</option><option>Food & restaurants</option><option>Education</option><option>Hospitality</option><option>Professional services</option><option>Other local services</option></select></label>
+      <label>Optional search phrase<input value={term} onChange={e=>setTerm(e.target.value)} placeholder="e.g. independent shops"/></label>
+      <button className="primary" onClick={search} disabled={loading}>{loading ? "Searching..." : <><Search size={15}/> Search businesses</>}</button>
+    </div>
+    {error && <div className="discover-error">{error}</div>}
+    {searched && <div className="discover-results"><div className="results-heading"><strong>{items.length} listings found</strong><span>Provider results · verify before outreach</span></div>
+      {items.length === 0 ? <div className="empty">No listings returned for this search. Try a nearby locality or broader category.</div> : items.map(item=><div className="result-row" key={item.id}><div className="business-icon"><Building2 size={17}/></div><div className="result-main"><strong>{item.name}</strong><span>{item.address}</span><small>{item.website ? "Website listed by provider" : "No website listed in provider data"}{item.phone ? " · Public phone listed" : ""}</small></div><div className="result-actions">{item.mapsUrl && <a href={item.mapsUrl} target="_blank" rel="noreferrer">Map</a>}<button className="subtle" disabled={added.includes(item.id)} onClick={()=>add(item)}>{added.includes(item.id) ? "Added" : "Add lead"}</button></div></div>)}
+    </div>}
+    <div className="provider-note"><ShieldCheck size={15}/> Search requires a Google Places API key in Cloudflare. No messages or calls are sent.</div>
+  </section>;
+}
