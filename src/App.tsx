@@ -117,6 +117,8 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState("");
   const [searched,setSearched] = useState(false);
+  const [research,setResearch] = useState<Record<string,string>>({});
+  const [researching,setResearching] = useState<string | null>(null);
 
   async function search() {
     if (!location.trim()) { setError("Enter a city, area or locality to search."); return; }
@@ -132,6 +134,24 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to search right now.");
     } finally { setLoading(false); }
+  }
+
+  async function runResearch(item:PlaceResult) {
+    setResearching(item.id);
+    try {
+      const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8787";
+      const token = await user.getIdToken();
+      const response = await fetch(apiBase + "/api/research", {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ business: { name:item.name, category:kind, area:item.address, website:item.website || "" } })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "AI research failed.");
+      setResearch(current=>({...current,[item.id]:data.analysis}));
+    } catch(err) {
+      setResearch(current=>({...current,[item.id]:err instanceof Error ? err.message : "AI research failed."}));
+    } finally { setResearching(null); }
   }
 
   function add(item:PlaceResult) {
@@ -154,7 +174,7 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
     </div>
     {error && <div className="discover-error">{error}</div>}
     {searched && <div className="discover-results"><div className="results-heading"><strong>{items.length} listings found</strong><span>Provider results · verify before outreach</span></div>
-      {items.length === 0 ? <div className="empty">No listings returned for this search. Try a nearby locality or broader category.</div> : items.map(item=><div className="result-row" key={item.id}><div className="business-icon"><Building2 size={17}/></div><div className="result-main"><strong>{item.name}</strong><span>{item.address}</span><small>{item.website ? "Website listed by provider" : "No website listed in provider data"}{item.phone ? " · Public phone listed" : ""}</small></div><div className="result-actions">{item.mapsUrl && <a href={item.mapsUrl} target="_blank" rel="noreferrer">Map</a>}<button className="subtle" disabled={added.includes(item.id)} onClick={()=>add(item)}>{added.includes(item.id) ? "Added" : "Add lead"}</button></div></div>)}
+      {items.length === 0 ? <div className="empty">No listings returned for this search. Try a nearby locality or broader category.</div> : items.map(item=><div className="result-row" key={item.id}><div className="business-icon"><Building2 size={17}/></div><div className="result-main"><strong>{item.name}</strong><span>{item.address}</span><small>{item.website ? "Website listed by provider" : "No website listed in provider data"}{item.phone ? " · Public phone listed" : ""}</small></div><div className="result-actions">{item.mapsUrl && <a href={item.mapsUrl} target="_blank" rel="noreferrer">Map</a>}<button className="subtle" disabled={researching===item.id} onClick={()=>runResearch(item)}>{researching===item.id ? "Researching..." : "AI research"}</button><button className="subtle" disabled={added.includes(item.id)} onClick={()=>add(item)}>{added.includes(item.id) ? "Added" : "Add lead"}</button></div>{research[item.id] && <div className="research-output">{research[item.id]}</div>}</div>)}
     </div>}
     <div className="provider-note"><ShieldCheck size={15}/> Search requires a Google Places API key in Cloudflare. No messages or calls are sent.</div>
   </section>;
