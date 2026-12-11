@@ -95,7 +95,7 @@ function AgentPanel({user}:{user:User}) {
     const next = [...messages,{role:"user" as const,content}];
     setMessages(next); setDraft(""); setBusy(true); setError("");
     try {
-      const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8787";
+      const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "";
       const token = await user.getIdToken();
       const response = await fetch(apiBase + "/api/agent/chat", {
         method:"POST",
@@ -180,7 +180,7 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
     if (!location.trim()) { setError("Enter a city, area or locality to search."); return; }
     setLoading(true); setError(""); setSearched(false);
     try {
-      const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8787";
+      const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "";
       const params = new URLSearchParams({ location: location.trim(), query: term.trim(), category: kind });
       const token = await user.getIdToken();
       const response = await fetch(apiBase + "/api/discover?" + params.toString(), { headers: { Authorization: "Bearer " + token } });
@@ -195,7 +195,7 @@ function DiscoverPanel({onAdd,user}:{onAdd:(lead:Lead)=>void;user:User}) {
   async function runResearch(item:PlaceResult) {
     setResearching(item.id);
     try {
-      const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8787";
+      const apiBase = (import.meta as any).env?.VITE_API_BASE_URL || "";
       const token = await user.getIdToken();
       const response = await fetch(apiBase + "/api/research", {
         method: "POST",
