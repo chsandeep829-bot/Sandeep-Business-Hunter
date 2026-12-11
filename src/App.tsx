@@ -157,7 +157,7 @@ function Step({n,title,text}:{n:string;title:string;text:string}) { return <div 
 
 interface PlaceResult { id: string; name: string; address: string; website: string | null; phone: string | null; mapsUrl: string | null; websiteEvidence: string; }
 function normalizeWhatsAppNumber(phone: string): string {
-  const digits = phone.replace(/\\D/g, "");
+  const digits = phone.replace(/\D/g, "");
   if (digits.length === 10) return "91" + digits;
   if (digits.startsWith("0")) return "91" + digits.slice(1);
   return digits;
