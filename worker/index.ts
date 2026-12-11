@@ -4,7 +4,6 @@ interface Env {
   AI_GATEWAY_URL?: string;
   AI_GATEWAY_API_KEY?: string;
   AI_GATEWAY_MODEL?: string;
-  GOOGLE_MAPS_API_KEY?: string;
   FIREBASE_WEB_API_KEY?: string;
 }
 
@@ -79,45 +78,113 @@ async function researchBusiness(request: Request, env: Env): Promise<Response> {
   return json({ analysis, evidence: "AI-generated hypotheses based only on supplied public listing data; owner confirmation required." });
 }
 
-async function discoverBusinesses(url: URL, env: Env): Promise<Response> {
-  if (!env.GOOGLE_MAPS_API_KEY) {
-    return json({ error: "Business discovery is not configured yet. Add GOOGLE_MAPS_API_KEY as a Cloudflare Worker secret." }, 503);
+function overpassSelectors(category: string): string[] {
+  const businessAmenity = "hospital|clinic|doctors|dentist|pharmacy|restaurant|cafe|fast_food|school|college|university|bank|atm|fuel|car_repair";
+  switch (category) {
+    case "Healthcare":
+      return ['["amenity"~"hospital|clinic|doctors|dentist|pharmacy"]'];
+    case "Retail":
+      return ['["shop"]'];
+    case "Food & restaurants":
+      return ['["amenity"~"restaurant|cafe|fast_food|food_court"]'];
+    case "Education":
+      return ['["amenity"~"school|college|university|kindergarten"]'];
+    case "Hospitality":
+      return ['["tourism"~"hotel|guest_house|hostel"]'];
+    case "Professional services":
+      return ['["office"]'];
+    case "Other local services":
+      return ['["craft"]', '["amenity"~"bank|atm|fuel|car_repair"]'];
+    default:
+      return ['["shop"]', '["office"]', '["craft"]', '["tourism"~"hotel|guest_house|hostel"]', '["amenity"~"' + businessAmenity + '"]'];
   }
+}
 
+function addressFromTags(tags: Record<string, string>, fallback: string): string {
+  const full = tags["addr:full"];
+  if (full) return full;
+  const parts = [
+    tags["addr:housenumber"],
+    tags["addr:street"],
+    tags["addr:suburb"] || tags["addr:neighbourhood"],
+    tags["addr:city"] || tags["addr:town"] || tags["addr:village"]
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : fallback;
+}
+
+function categoryFromTags(tags: Record<string, string>, fallback: string): string {
+  const key = ["amenity", "shop", "office", "craft", "tourism"].find(k => tags[k]);
+  if (!key) return fallback;
+  const value = tags[key].replaceAll("_", " ");
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+async function discoverBusinesses(url: URL): Promise<Response> {
   const location = (url.searchParams.get("location") ?? "").trim();
   const term = (url.searchParams.get("query") ?? "").trim();
   const category = (url.searchParams.get("category") ?? "All categories").trim();
   if (!location || location.length > 120) return json({ error: "Enter a location (up to 120 characters)." }, 400);
   if (term.length > 100 || category.length > 60) return json({ error: "Search text is too long." }, 400);
 
-  const categoryText = category === "All categories" ? "businesses, shops, clinics, hospitals, restaurants and local services" : category;
-  const textQuery = [term || categoryText, category === "All categories" ? "" : category, "near " + location, "India"].filter(Boolean).join(" ");
-  const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "X-Goog-Api-Key": env.GOOGLE_MAPS_API_KEY,
-      "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.websiteUri,places.nationalPhoneNumber,places.types,places.googleMapsUri"
-    },
-    body: JSON.stringify({ textQuery, maxResultCount: 20, regionCode: "IN", languageCode: "en" })
-  });
+  try {
+    const geocodeUrl = new URL("https://nominatim.openstreetmap.org/search");
+    geocodeUrl.search = new URLSearchParams({ format: "jsonv2", limit: "1", countrycodes: "in", q: location }).toString();
+    const geocodeResponse = await fetch(geocodeUrl, {
+      headers: { "accept": "application/json", "user-agent": "SandeepBusinessHunter/1.0 (public business discovery)" }
+    });
+    if (geocodeResponse.status === 429) return json({ error: "Location search is temporarily rate-limited. Please wait a little and try again." }, 429);
+    if (!geocodeResponse.ok) return json({ error: "The free location lookup service is temporarily unavailable. Try again later." }, 502);
+    const locations = await geocodeResponse.json() as Array<{ lat: string; lon: string; display_name?: string }>;
+    const point = locations[0];
+    if (!point) return json({ error: "Location not found. Try a more specific city, area or locality in India." }, 404);
 
-  if (!response.ok) {
-    return json({ error: response.status === 429 ? "The business search provider quota was reached. Try again later." : "The business search provider returned an error. Check API access and billing settings." }, 502);
+    const selectors = overpassSelectors(category);
+    const clauses = selectors.map(selector =>
+      "nwr(around:5000," + Number(point.lat) + "," + Number(point.lon) + ")[\"name\"]" + selector + ";"
+    ).join("\n");
+    const overpassQuery = "[out:json][timeout:25];(" + clauses + ");out center tags 40;";
+    const overpassResponse = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      headers: { "content-type": "text/plain;charset=UTF-8", "accept": "application/json" },
+      body: overpassQuery
+    });
+    if (overpassResponse.status === 429 || overpassResponse.status === 504) {
+      return json({ error: "The free OpenStreetMap search service is busy. Please wait and try again." }, 503);
+    }
+    if (!overpassResponse.ok) return json({ error: "OpenStreetMap business data is temporarily unavailable. Try again later." }, 502);
+    const payload = await overpassResponse.json() as { elements?: Array<{ type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> }> };
+    const needle = term.toLocaleLowerCase();
+    const items = (payload.elements ?? []).map(element => {
+      const tags = element.tags ?? {};
+      const name = tags.name || "Unnamed business";
+      const categoryName = categoryFromTags(tags, category === "All categories" ? "Local business" : category);
+      const website = tags.website || tags["contact:website"] || null;
+      const phone = tags.phone || tags["contact:phone"] || null;
+      const lat = element.lat ?? element.center?.lat;
+      const lon = element.lon ?? element.center?.lon;
+      return {
+        id: element.type + "-" + element.id,
+        name,
+        category: categoryName,
+        address: addressFromTags(tags, point.display_name || location),
+        website,
+        phone,
+        types: Object.entries(tags).filter(([key]) => ["amenity", "shop", "office", "craft", "tourism"].includes(key)).map(([key, value]) => key + ":" + value),
+        mapsUrl: "https://www.openstreetmap.org/" + element.type + "/" + element.id,
+        websiteEvidence: website ? "Website listed in OpenStreetMap" : "No website listed in OpenStreetMap data",
+        coordinates: typeof lat === "number" && typeof lon === "number" ? { lat, lon } : null
+      };
+    }).filter(item => !needle || (item.name + " " + item.category + " " + item.address + " " + item.types.join(" ")).toLocaleLowerCase().includes(needle));
+    return json({
+      items,
+      count: items.length,
+      provider: "OpenStreetMap + Overpass API",
+      location: point.display_name || location,
+      evidenceNote: "Community-maintained OpenStreetMap data may be incomplete or outdated. Confirm business details and contact information before treating listings as verified leads."
+    });
+  } catch {
+    return json({ error: "Business discovery could not reach the free map data services. Please try again shortly." }, 502);
   }
-
-  const payload = await response.json() as { places?: Array<Record<string, any>> };
-  const items = (payload.places ?? []).map(place => ({
-    id: String(place.id ?? ""),
-    name: String(place.displayName?.text ?? "Unnamed business"),
-    address: String(place.formattedAddress ?? location),
-    website: typeof place.websiteUri === "string" ? place.websiteUri : null,
-    phone: typeof place.nationalPhoneNumber === "string" ? place.nationalPhoneNumber : null,
-    types: Array.isArray(place.types) ? place.types : [],
-    mapsUrl: typeof place.googleMapsUri === "string" ? place.googleMapsUri : null,
-    websiteEvidence: place.websiteUri ? "Website listed by Places" : "No website listed by Places data"
-  }));
-  return json({ items, count: items.length, provider: "Google Places", evidenceNote: "Listings are provider-sourced. Confirm business details and website status before treating them as verified leads." });
 }
 
 export default {
@@ -128,7 +195,8 @@ export default {
     if (url.pathname === "/api/config") return json({
       aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY),
       databaseConfigured: Boolean(env.DB),
-      discoveryConfigured: Boolean(env.GOOGLE_MAPS_API_KEY),
+      discoveryConfigured: true,
+      discoveryProvider: "OpenStreetMap + Overpass API",
       authConfigured: Boolean(env.FIREBASE_WEB_API_KEY),
       aiConfigured: Boolean(env.AI_GATEWAY_URL && env.AI_GATEWAY_API_KEY)
     });
@@ -140,7 +208,7 @@ export default {
     if (url.pathname === "/api/discover" && request.method === "GET") {
       if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
       if (!await isFirebaseUser(request, env)) return json({ error: "Please sign in again to continue." }, 401);
-      return discoverBusinesses(url, env);
+      return discoverBusinesses(url);
     }
     if ((url.pathname === "/api/leads" && (request.method === "GET" || request.method === "POST"))) {
       if (!env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase authentication is not configured on the API." }, 503);
